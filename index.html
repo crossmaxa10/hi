@@ -1,0 +1,1114 @@
+# 3D First-Person Life Simulator
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LifeSim 3D — First-Person Life Simulator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* HUD Overlay */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(110px, 1fr));
+      gap: 10px 16px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .stat-header {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .time-money {
+      text-align: right;
+      min-width: 185px;
+    }
+
+    .money-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #4ade80;
+    }
+
+    .clock-val {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #38bdf8;
+      margin-top: 2px;
+    }
+
+    .job-val {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    /* Crosshair & Interaction Prompt */
+    #center-reticle {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .crosshair {
+      width: 10px;
+      height: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      border-radius: 50%;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .crosshair.active {
+      transform: scale(1.6);
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.25);
+    }
+
+    #interact-prompt {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #38bdf8;
+      color: #f8fafc;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      white-space: nowrap;
+    }
+
+    #interact-prompt.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Bottom Keybind Strip & Notification Feed */
+    .bottom-hud {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    #log-toast {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    #log-toast.show {
+      opacity: 1;
+    }
+
+    .key-hints {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .key-hints kbd {
+      background: rgba(51, 65, 85, 0.9);
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: monospace;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+
+    /* Controls / Start Screen */
+    #overlay-screen {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 24, 0.85);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+
+    .start-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 26px;
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .start-card h1 {
+      font-size: 1.7rem;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .start-card p {
+      color: #94a3b8;
+      font-size: 0.92rem;
+      margin-bottom: 16px;
+      line-height: 1.45;
+    }
+
+    .controls-list {
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 12px;
+      padding: 14px 16px;
+      text-align: left;
+      font-size: 0.83rem;
+      color: #cbd5e1;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+    }
+
+    @media (max-width: 520px) {
+      .controls-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 24px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+      transition: transform 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+    }
+
+    /* Mobile Touch Controls */
+    #touch-controls {
+      display: none;
+      pointer-events: auto;
+      justify-content: space-between;
+      align-items: flex-end;
+      width: 100%;
+    }
+
+    @media (pointer: coarse), (max-width: 768px) {
+      #touch-controls {
+        display: flex;
+      }
+      .key-hints {
+        display: none;
+      }
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 48px);
+      grid-template-rows: repeat(2, 48px);
+      gap: 6px;
+    }
+
+    .touch-btn {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: white;
+      border-radius: 12px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .touch-btn:active {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
+    .action-touch-btn {
+      padding: 16px 22px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      border: none;
+      border-radius: 14px;
+      color: white;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Center Crosshair & Prompt -->
+  <div id="center-reticle">
+    <div class="crosshair" id="crosshair"></div>
+    <div id="interact-prompt">Press [E] or [F] to Interact</div>
+  </div>
+
+  <!-- Heads-Up Display -->
+  <div id="hud">
+    <div class="top-bar">
+      <div class="panel stats-grid">
+        <div class="stat-item">
+          <div class="stat-header"><span>⚡ Energy</span><span id="txt-energy">85%</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="bar-energy" style="width: 85%; background: #38bdf8;"></div></div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-header"><span>🍔 Hunger</span><span id="txt-hunger">80%</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="bar-hunger" style="width: 80%; background: #4ade80;"></div></div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-header"><span>😄 Mood</span><span id="txt-mood">75%</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="bar-mood" style="width: 75%; background: #a855f7;"></div></div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-header"><span>🧠 Career Skill</span><span id="txt-skill">10%</span></div>
+          <div class="bar-bg"><div class="bar-fill" id="bar-skill" style="width: 10%; background: #facc15;"></div></div>
+        </div>
+      </div>
+
+      <div class="panel time-money">
+        <div class="money-val" id="txt-money">$250</div>
+        <div class="clock-val" id="txt-clock">Day 1 • 08:00 AM</div>
+        <div class="job-val" id="txt-job">Junior Freelancer ($45/hr)</div>
+      </div>
+    </div>
+
+    <div class="bottom-hud">
+      <div id="log-toast">Welcome to your new apartment!</div>
+
+      <div class="key-hints">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Mouse</kbd> / <kbd>IJKL</kbd> / <kbd>QE</kbd> Look</span>
+        <span><kbd>Shift</kbd> Sprint</span>
+        <span><kbd>Space</kbd> Jump</span>
+        <span><kbd>C</kbd> Crouch</span>
+        <span><kbd>F</kbd> / <kbd>Enter</kbd> Interact</span>
+        <span><kbd>1-4</kbd> Quick Actions</span>
+        <span><kbd>H</kbd> Controls</span>
+      </div>
+
+      <!-- Mobile Touch Pad -->
+      <div id="touch-controls">
+        <div class="dpad">
+          <div></div>
+          <button class="touch-btn" data-key="KeyW">▲</button>
+          <div></div>
+          <button class="touch-btn" data-key="KeyA">◀</button>
+          <button class="touch-btn" data-key="KeyS">▼</button>
+          <button class="touch-btn" data-key="KeyD">▶</button>
+        </div>
+        <button class="action-touch-btn" id="touch-interact">Interact</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Controls Modal -->
+  <div id="overlay-screen">
+    <div class="start-card">
+      <h1>LifeSim 3D</h1>
+      <p>Live your life from a 1st-person perspective. Walk around your apartment and step outside to the city plaza to work, eat, exercise, and upgrade your life.</p>
+      <div class="controls-list">
+        <div><strong>Move:</strong> W, A, S, D</div>
+        <div><strong>Look Around:</strong> Mouse Move / Drag or I, J, K, L / Arrows / Q, E</div>
+        <div><strong>Sprint / Walk:</strong> Shift</div>
+        <div><strong>Jump / Crouch:</strong> Space / C (or Ctrl)</div>
+        <div><strong>Interact:</strong> F, Enter, or Click</div>
+        <div><strong>Quick Self-Actions:</strong> 1 (Stretch), 2 (Snack), 3 (Meditate), 4 (Check Phone)</div>
+        <div><strong>Reset Position:</strong> R</div>
+        <div><strong>Toggle Controls:</strong> H or Tab</div>
+      </div>
+      <button class="btn-primary" id="start-btn">Enter World</button>
+    </div>
+  </div>
+
+  <script>
+    // Game State
+    const state = {
+      money: 250,
+      energy: 85,
+      hunger: 80,
+      mood: 75,
+      skill: 10,
+      day: 1,
+      minutes: 8 * 60, // 8:00 AM
+      jobTitle: "Junior Freelancer",
+      hourlyRate: 45,
+      hasPlant: false,
+      hasGamingSetup: false
+    };
+
+    // Scene Setup
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.fog = new THREE.FogExp2(0x87ceeb, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 150);
+    const player = {
+      pos: new THREE.Vector3(0, 1.7, 2.5),
+      velY: 0,
+      grounded: true,
+      crouching: false,
+      yaw: 0,
+      pitch: 0,
+      baseSpeed: 5.2,
+      radius: 0.45
+    };
+    camera.position.copy(player.pos);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 0.75);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5e4, 0.9);
+    sunLight.position.set(18, 30, 15);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 80;
+    const d = 25;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    const roomLight = new THREE.PointLight(0xffedd5, 0.85, 14);
+    roomLight.position.set(0, 3.2, 0);
+    scene.add(roomLight);
+
+    // Colliders & Interactables
+    const colliders = []; // { minX, maxX, minZ, maxZ }
+    const interactables = []; // { mesh, label, action }
+
+    function addBox(w, h, d, color, x, y, z, solid = true) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.08 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      if (solid) {
+        colliders.push({
+          minX: x - w / 2,
+          maxX: x + w / 2,
+          minZ: z - d / 2,
+          maxZ: z + d / 2
+        });
+      }
+      return mesh;
+    }
+
+    function registerInteractable(mesh, label, action) {
+      interactables.push({ mesh, label, action });
+    }
+
+    // Build World: Ground & Outdoor City Plaza
+    addBox(90, 0.2, 90, 0x3b4252, 0, -0.1, 0, false); // Asphalt ground
+    addBox(36, 0.22, 24, 0x4b5563, 0, -0.09, -18, false); // Plaza sidewalk
+
+    // Grass Park Strip
+    addBox(14, 0.25, 16, 0x2e7d32, 11, -0.08, -17, false);
+
+    // Apartment Interior (x: -5 to 5, z: -5 to 5)
+    addBox(10, 0.24, 10, 0x8d6e63, 0, -0.08, 0, false); // Hardwood Floor
+    addBox(10.4, 0.2, 10.4, 0xf1f5f9, 0, 3.8, 0, false); // Ceiling
+
+    // Walls (with doorway opening at z = -5, x between -1.1 and 1.1)
+    addBox(0.3, 3.8, 10, 0xe2e8f0, -5, 1.9, 0, true); // West Wall
+    addBox(0.3, 3.8, 10, 0xe2e8f0, 5, 1.9, 0, true);  // East Wall
+    addBox(10.3, 3.8, 0.3, 0xe2e8f0, 0, 1.9, 5, true); // South Wall
+    addBox(3.9, 3.8, 0.3, 0xe2e8f0, -3.05, 1.9, -5, true);
+    addBox(3.9, 3.8, 0.3, 0xe2e8f0, 3.05, 1.9, -5, true);
+    addBox(2.2, 1.2, 0.3, 0xe2e8f0, 0, 3.2, -5, true); // Header above door
+
+    // Rug in center
+    addBox(3.4, 0.03, 2.6, 0x3b82f6, 0, 0.05, 0.4, false);
+
+    // 1. Bed (Sleep)
+    addBox(2.1, 0.5, 2.6, 0x475569, -3.7, 0.25, 3.3, true);
+    const mattress = addBox(1.95, 0.3, 2.45, 0xf8fafc, -3.7, 0.6, 3.3, false);
+    addBox(1.95, 0.25, 1.5, 0x6366f1, -3.7, 0.65, 3.7, false);
+    addBox(1.4, 0.18, 0.45, 0xffffff, -3.7, 0.8, 2.35, false);
+    registerInteractable(mattress, "Sleep (+Energy, Advances Time)", () => {
+      if (state.energy >= 95) {
+        notify("You're already well rested!");
+        return;
+      }
+      advanceTime(420); // 7 hours
+      state.energy = 100;
+      state.hunger = Math.max(0, state.hunger - 22);
+      notify("You slept soundly for 7 hours. Energy restored!");
+    });
+
+    // 2. Work Desk & PC (Work / Study)
+    addBox(2.2, 0.1, 1.0, 0x78350f, 3.6, 0.8, 3.6, true);
+    addBox(0.1, 0.8, 0.9, 0x451a03, 2.6, 0.4, 3.6, false);
+    addBox(0.1, 0.8, 0.9, 0x451a03, 4.6, 0.4, 3.6, false);
+    addBox(1.1, 0.65, 0.08, 0x0f172a, 3.6, 1.25, 3.85, false);
+    const screen = addBox(1.0, 0.55, 0.09, 0x38bdf8, 3.6, 1.25, 3.84, false);
+    registerInteractable(screen, `Work at PC (+$${state.hourlyRate * 2}, -Energy)`, () => {
+      if (state.energy < 20) {
+        notify("Too exhausted to work! Get some sleep first.");
+        return;
+      }
+      if (state.hunger < 15) {
+        notify("You're starving! Eat something before working.");
+        return;
+      }
+      advanceTime(120); // 2 hours
+      const earned = state.hourlyRate * 2;
+      state.money += earned;
+      state.energy = Math.max(0, state.energy - 22);
+      state.hunger = Math.max(0, state.hunger - 14);
+      state.mood = Math.max(0, state.mood - 8);
+      state.skill = Math.min(100, state.skill + 4);
+
+      if (state.skill >= 40 && state.jobTitle === "Junior Freelancer") {
+        state.jobTitle = "Software Developer";
+        state.hourlyRate = 75;
+        notify(`Promoted to Software Developer ($75/hr)! Earned $${earned}.`);
+      } else if (state.skill >= 80 && state.jobTitle === "Software Developer") {
+        state.jobTitle = "Principal Architect";
+        state.hourlyRate = 130;
+        notify(`Promoted to Principal Architect ($130/hr)! Earned $${earned}.`);
+      } else {
+        notify(`Worked 2 hours and earned $${earned}! (+4% Skill)`);
+      }
+    });
+
+    // 3. Kitchen Counter & Fridge (Eat)
+    addBox(2.4, 0.9, 0.9, 0xcbd5e1, -3.5, 0.45, -3.8, true);
+    const fridge = addBox(1.0, 2.0, 1.0, 0xf8fafc, -1.7, 1.0, -3.8, true);
+    registerInteractable(fridge, "Cook & Eat Meal ($12, +Hunger)", () => {
+      if (state.money < 12) {
+        notify("Not enough money for groceries ($12 needed)!");
+        return;
+      }
+      advanceTime(30);
+      state.money -= 12;
+      state.hunger = Math.min(100, state.hunger + 40);
+      state.mood = Math.min(100, state.mood + 5);
+      notify("You cooked a delicious meal! (+40% Hunger)");
+    });
+
+    // 4. Sofa & TV (Relax)
+    addBox(2.2, 0.55, 0.9, 0x334155, 3.2, 0.28, -1.2, true);
+    const tv = addBox(0.15, 0.85, 1.5, 0x020617, 4.75, 1.3, -1.2, false);
+    registerInteractable(tv, "Watch TV & Relax (+Mood, 1 hr)", () => {
+      advanceTime(60);
+      state.mood = Math.min(100, state.mood + 22);
+      state.energy = Math.min(100, state.energy + 5);
+      state.hunger = Math.max(0, state.hunger - 6);
+      notify("Watched your favorite show. Mood boosted!");
+    });
+
+    // --- OUTDOOR CITY PLAZA OBJECTS ---
+    addBox(9, 14, 8, 0x64748b, -13, 7, -26, true);
+    addBox(10, 18, 8, 0x475569, 0, 9, -28, true);
+    addBox(9, 12, 8, 0x64748b, 14, 6, -26, true);
+
+    // 5. Outdoor Cafe Stand (Coffee & Pastry)
+    addBox(3.2, 1.1, 1.4, 0xb45309, -6.5, 0.55, -13, true);
+    addBox(3.4, 0.15, 1.6, 0xef4444, -6.5, 2.4, -13, false);
+    const cafeStand = addBox(0.8, 0.6, 0.6, 0x1e293b, -6.5, 1.4, -13, false);
+    registerInteractable(cafeStand, "Buy Espresso & Croissant ($8, +Energy, +Hunger)", () => {
+      if (state.money < 8) {
+        notify("You need $8 for a coffee and croissant!");
+        return;
+      }
+      advanceTime(20);
+      state.money -= 8;
+      state.energy = Math.min(100, state.energy + 20);
+      state.hunger = Math.min(100, state.hunger + 18);
+      state.mood = Math.min(100, state.mood + 10);
+      notify("Enjoyed a fresh espresso in the plaza! (+Energy, +Hunger, +Mood)");
+    });
+
+    // 6. Park Workout Station (Exercise)
+    addBox(0.15, 2.3, 0.15, 0x94a3b8, 9, 1.15, -15, true);
+    addBox(0.15, 2.3, 0.15, 0x94a3b8, 11, 1.15, -15, true);
+    const pullupBar = addBox(2.15, 0.1, 0.1, 0x38bdf8, 10, 2.2, -15, false);
+    registerInteractable(pullupBar, "Outdoor Workout (+Mood, -Energy)", () => {
+      if (state.energy < 20) {
+        notify("Too tired to work out right now!");
+        return;
+      }
+      advanceTime(45);
+      state.energy = Math.max(0, state.energy - 18);
+      state.hunger = Math.max(0, state.hunger - 12);
+      state.mood = Math.min(100, state.mood + 25);
+      notify("Great workout in the fresh air! Mood +25%!");
+    });
+
+    // 7. Home Decor Shop Kiosk
+    const shopKiosk = addBox(2.2, 1.3, 1.2, 0x7c3aed, 2.5, 0.65, -14, true);
+    registerInteractable(shopKiosk, "Buy Luxury Monstera Plant for Apt ($120)", () => {
+      if (state.hasPlant) {
+        notify("You already bought the Luxury Monstera Plant!");
+        return;
+      }
+      if (state.money < 120) {
+        notify("You need $120 to buy this plant!");
+        return;
+      }
+      state.money -= 120;
+      state.hasPlant = true;
+      state.mood = Math.min(100, state.mood + 15);
+      addBox(0.6, 0.6, 0.6, 0xd97706, -4.2, 0.3, -1.5, true);
+      addBox(0.9, 1.1, 0.9, 0x16a34a, -4.2, 1.1, -1.5, false);
+      notify("Purchased Luxury Plant! Check your apartment corner.");
+    });
+
+    // Park Trees
+    function addTree(x, z) {
+      addBox(0.4, 2.2, 0.4, 0x5c4033, x, 1.1, z, true);
+      addBox(2.2, 2.2, 2.2, 0x15803d, x, 2.8, z, false);
+    }
+    addTree(14, -13);
+    addTree(13, -21);
+    addTree(-11, -15);
+
+    // Input State & Full Keyboard Support
+    const keys = {};
+    let isPointerLocked = false;
+    let isDraggingMouse = false;
+    let lastMouseX = null;
+    let lastMouseY = null;
+    let hoveredInteractable = null;
+
+    const overlay = document.getElementById("overlay-screen");
+    const startBtn = document.getElementById("start-btn");
+
+    function toggleHelpOverlay() {
+      const isHidden = overlay.style.display === "none";
+      if (isHidden) {
+        overlay.style.display = "flex";
+        startBtn.textContent = "Resume Life";
+        if (document.pointerLockElement === canvas && document.exitPointerLock) {
+          document.exitPointerLock();
+        }
+      } else {
+        enterGame();
+      }
+    }
+
+    function enterGame() {
+      overlay.style.display = "none";
+      if (canvas.requestPointerLock) {
+        try {
+          const promise = canvas.requestPointerLock();
+          if (promise && promise.catch) promise.catch(() => {});
+        } catch (err) {}
+      }
+    }
+
+    startBtn.addEventListener("click", enterGame);
+
+    document.addEventListener("pointerlockchange", () => {
+      isPointerLocked = document.pointerLockElement === canvas;
+    });
+
+    function triggerPrimaryInteract() {
+      if (hoveredInteractable) {
+        hoveredInteractable.action();
+        updateHUD();
+      } else {
+        notify("Look directly at an object (bed, PC, fridge, TV, cafe) to interact!");
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) {
+        e.preventDefault();
+      }
+
+      keys[e.code] = true;
+
+      if (e.code === "KeyH" || e.code === "Tab") {
+        toggleHelpOverlay();
+        return;
+      }
+
+      if (overlay.style.display !== "none") {
+        if (e.code === "Enter" || e.code === "Space") {
+          enterGame();
+        }
+        return;
+      }
+
+      // Interaction keys (F, Enter, or E when looking at an interactable)
+      if (e.code === "KeyF" || e.code === "Enter") {
+        triggerPrimaryInteract();
+      } else if (e.code === "KeyE" && hoveredInteractable) {
+        hoveredInteractable.action();
+        updateHUD();
+      }
+
+      // Jump (Space)
+      if (e.code === "Space" && player.grounded) {
+        player.velY = 5.4;
+        player.grounded = false;
+      }
+
+      // Toggle Crouch (C or ControlLeft)
+      if (e.code === "KeyC" || e.code === "ControlLeft") {
+        player.crouching = !player.crouching;
+      }
+
+      // Reset Position (R)
+      if (e.code === "KeyR") {
+        player.pos.set(0, 1.7, 2.5);
+        player.velY = 0;
+        player.yaw = 0;
+        player.pitch = 0;
+        notify("Returned to center of apartment.");
+      }
+
+      // Quick Self-Actions (Number Keys 1-4)
+      if (e.code === "Digit1") {
+        state.energy = Math.min(100, state.energy + 3);
+        state.mood = Math.min(100, state.mood + 3);
+        notify("You stretched your muscles! (+3% Energy, +3% Mood)");
+        updateHUD();
+      } else if (e.code === "Digit2") {
+        if (state.money >= 4) {
+          state.money -= 4;
+          state.hunger = Math.min(100, state.hunger + 12);
+          notify("Ate a quick pocket snack (-$4, +12% Hunger)");
+          updateHUD();
+        } else {
+          notify("Need $4 for a quick snack!");
+        }
+      } else if (e.code === "Digit3") {
+        advanceTime(15);
+        state.mood = Math.min(100, state.mood + 8);
+        notify("Took 15 mins to breathe and meditate (+8% Mood)");
+      } else if (e.code === "Digit4") {
+        notify(`Status: ${state.jobTitle} | Cash: $${state.money} | Skill: ${state.skill}%`);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+    });
+
+    // Free Look Around: Pointer Lock movement, Click-and-Drag, AND Hover Mouse Move inside Canvas
+    document.addEventListener("mousemove", (e) => {
+      if (overlay.style.display !== "none") return;
+
+      if (isPointerLocked) {
+        player.yaw -= e.movementX * 0.0025;
+        player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - e.movementY * 0.0025));
+      } else if (isDraggingMouse) {
+        const dx = e.movementX || (lastMouseX !== null ? e.clientX - lastMouseX : 0);
+        const dy = e.movementY || (lastMouseY !== null ? e.clientY - lastMouseY : 0);
+        player.yaw -= dx * 0.0042;
+        player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - dy * 0.0042));
+      } else if (lastMouseX !== null && lastMouseY !== null) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        player.yaw -= dx * 0.0028;
+        player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - dy * 0.0028));
+      }
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (overlay.style.display !== "none") return;
+      isDraggingMouse = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+
+      if (!isPointerLocked && canvas.requestPointerLock) {
+        try {
+          const p = canvas.requestPointerLock();
+          if (p && p.catch) p.catch(() => {});
+        } catch (err) {}
+      }
+
+      if (e.button === 0 && hoveredInteractable) {
+        hoveredInteractable.action();
+        updateHUD();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDraggingMouse = false;
+    });
+
+    // Touch D-Pad Support
+    document.querySelectorAll(".touch-btn").forEach((btn) => {
+      const code = btn.dataset.key;
+      btn.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        keys[code] = true;
+      });
+      btn.addEventListener("touchend", (e) => {
+        e.preventDefault();
+        keys[code] = false;
+      });
+    });
+
+    document.getElementById("touch-interact").addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (hoveredInteractable) {
+        hoveredInteractable.action();
+        updateHUD();
+      }
+    });
+
+    // Touch Look Dragging
+    let lastTouchX = null;
+    let lastTouchY = null;
+    canvas.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+      }
+    });
+    canvas.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 1 && lastTouchX !== null) {
+        const dx = e.touches[0].clientX - lastTouchX;
+        const dy = e.touches[0].clientY - lastTouchY;
+        player.yaw -= dx * 0.005;
+        player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.005));
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+      }
+    });
+
+    // Time & HUD Functions
+    let toastTimer = null;
+    function notify(msg) {
+      const el = document.getElementById("log-toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function advanceTime(mins) {
+      state.minutes += mins;
+      while (state.minutes >= 1440) {
+        state.minutes -= 1440;
+        state.day++;
+        const rent = 35;
+        state.money -= rent;
+        notify(`Day ${state.day} started! Daily apartment rent (-$${rent}) paid.`);
+      }
+      updateDayNightCycle();
+      updateHUD();
+    }
+
+    function updateDayNightCycle() {
+      const hour = (state.minutes / 60) % 24;
+      const isNight = hour < 6 || hour >= 20;
+      if (isNight) {
+        scene.background.setHex(0x0b1120);
+        scene.fog.color.setHex(0x0b1120);
+        sunLight.intensity = 0.15;
+        roomLight.intensity = 1.2;
+      } else {
+        scene.background.setHex(0x7dd3fc);
+        scene.fog.color.setHex(0x7dd3fc);
+        sunLight.intensity = 0.95;
+        roomLight.intensity = 0.7;
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById("txt-money").textContent = `$${state.money}`;
+      document.getElementById("txt-money").style.color = state.money < 0 ? "#ef4444" : "#4ade80";
+
+      const totalMins = Math.floor(state.minutes);
+      const hrs24 = Math.floor(totalMins / 60) % 24;
+      const mins = totalMins % 60;
+      const ampm = hrs24 >= 12 ? "PM" : "AM";
+      const hrs12 = hrs24 % 12 || 12;
+      const padMins = mins < 10 ? "0" + mins : mins;
+      document.getElementById("txt-clock").textContent = `Day ${state.day} • ${hrs12}:${padMins} ${ampm}`;
+      document.getElementById("txt-job").textContent = `${state.jobTitle} ($${state.hourlyRate}/hr)`;
+
+      setBar("energy", state.energy, "#38bdf8");
+      setBar("hunger", state.hunger, "#4ade80");
+      setBar("mood", state.mood, "#a855f7");
+      setBar("skill", state.skill, "#facc15");
+    }
+
+    function setBar(id, val, defaultColor) {
+      const clamped = Math.max(0, Math.min(100, Math.round(val)));
+      document.getElementById(`txt-${id}`).textContent = `${clamped}%`;
+      const fill = document.getElementById(`bar-${id}`);
+      fill.style.width = `${clamped}%`;
+      fill.style.background = clamped < 25 && id !== "skill" ? "#ef4444" : defaultColor;
+    }
+
+    // Collision Check
+    function collides(nx, nz) {
+      const r = player.radius;
+      for (const c of colliders) {
+        if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Raycaster for First-Person Object Interaction
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 3.6;
+
+    function checkInteractions() {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const meshes = interactables.map((i) => i.mesh);
+      const hits = raycaster.intersectObjects(meshes, false);
+
+      const crosshair = document.getElementById("crosshair");
+      const prompt = document.getElementById("interact-prompt");
+
+      if (hits.length > 0) {
+        const hitMesh = hits[0].object;
+        const found = interactables.find((i) => i.mesh === hitMesh);
+        if (found) {
+          hoveredInteractable = found;
+          crosshair.classList.add("active");
+          prompt.textContent = `[F / E / Click] ${found.label}`;
+          prompt.classList.add("visible");
+          return;
+        }
+      }
+
+      hoveredInteractable = null;
+      crosshair.classList.remove("active");
+      prompt.classList.remove("visible");
+    }
+
+    // Resize Handler
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Main Animation Loop
+    let lastTime = performance.now();
+    let passiveTimer = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (overlay.style.display === "none") {
+        // Passive real-time clock (1 real sec = 2 in-game mins)
+        passiveTimer += dt;
+        if (passiveTimer >= 1.0) {
+          passiveTimer = 0;
+          state.minutes += 2;
+          state.hunger = Math.max(0, state.hunger - 0.15);
+          state.energy = Math.max(0, state.energy - 0.1);
+          if (state.minutes >= 1440) {
+            state.minutes -= 1440;
+            state.day++;
+            state.money -= 35;
+            notify(`Day ${state.day} started! Daily rent (-$35) deducted.`);
+          }
+          updateDayNightCycle();
+          updateHUD();
+        }
+
+        // Keyboard Camera Look Around (Arrow keys, I/J/K/L, Q/E when not interacting)
+        const lookSpeed = 2.1 * dt;
+        if (keys["ArrowLeft"] || keys["KeyJ"] || keys["KeyQ"]) player.yaw += lookSpeed;
+        if (keys["ArrowRight"] || keys["KeyL"] || (keys["KeyE"] && !hoveredInteractable)) player.yaw -= lookSpeed;
+        if (keys["ArrowUp"] || keys["KeyI"]) player.pitch = Math.min(1.4, player.pitch + lookSpeed * 0.85);
+        if (keys["ArrowDown"] || keys["KeyK"]) player.pitch = Math.max(-1.4, player.pitch - lookSpeed * 0.85);
+      }
+
+      // Movement (WASD) + Sprint (Shift)
+      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const move = new THREE.Vector3();
+
+      if (keys["KeyW"]) move.add(forward);
+      if (keys["KeyS"]) move.sub(forward);
+      if (keys["KeyD"]) move.add(right);
+      if (keys["KeyA"]) move.sub(right);
+
+      const isSprinting = (keys["ShiftLeft"] || keys["ShiftRight"]) && !player.crouching;
+      const currentSpeed = player.crouching ? player.baseSpeed * 0.55 : (isSprinting ? player.baseSpeed * 1.65 : player.baseSpeed);
+
+      if (move.lengthSq() > 0 && overlay.style.display === "none") {
+        move.normalize().multiplyScalar(currentSpeed * dt);
+        if (!collides(player.pos.x + move.x, player.pos.z)) {
+          player.pos.x += move.x;
+        }
+        if (!collides(player.pos.x, player.pos.z + move.z)) {
+          player.pos.z += move.z;
+        }
+      }
+
+      // Gravity, Jump & Crouch Eye Height
+      const targetEyeHeight = player.crouching ? 1.05 : 1.7;
+      if (!player.grounded) {
+        player.velY -= 14.5 * dt;
+        player.pos.y += player.velY * dt;
+        if (player.pos.y <= targetEyeHeight) {
+          player.pos.y = targetEyeHeight;
+          player.velY = 0;
+          player.grounded = true;
+        }
+      } else {
+        player.pos.y += (targetEyeHeight - player.pos.y) * 0.18;
+      }
+
+      // Head-bob when walking on ground
+      if (move.lengthSq() > 0 && player.grounded && overlay.style.display === "none") {
+        const bobFreq = isSprinting ? 0.016 : 0.011;
+        camera.position.y = player.pos.y + Math.sin(now * bobFreq) * 0.045;
+      } else {
+        camera.position.y = player.pos.y;
+      }
+
+      camera.position.x = player.pos.x;
+      camera.position.z = player.pos.z;
+
+      const euler = new THREE.Euler(player.pitch, player.yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(euler);
+
+      checkInteractions();
+      renderer.render(scene, camera);
+    }
+
+    updateHUD();
+    updateDayNightCycle();
+    animate(performance.now());
+  </script>
+</body>
+</html>
+
+
